@@ -1,3 +1,4 @@
+import { registerLive } from './live.js'
 import https from 'node:https'
 import http from 'node:http'
 import path from 'node:path'
@@ -12,61 +13,9 @@ import { formatBeijingDate } from './time.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const app = express()
+registerLive(app)
 app.use(cors())
 app.use(express.json())
-
-// ─── Segment Proxy (核心：解决浏览器 TS 分片校验问题) ──────────────────────
-// 浏览器 fetch() 在 Content-Length 与实际数据不匹配时会 abort。
-// 这个端点用 Node.js 原生 http 模块抓取（不校验 Content-Length），
-// 流式转发给浏览器（chunked encoding，不设 Content-Length 头），
-// 上游断了浏览器也能收到已转发的数据。
-app.get('/proxy/segment', async (req, res) => {
-  const url = req.query.url
-  if (!url) return res.status(400).json({ error: '缺少 url 参数' })
-
-  const u = new URL(url)
-  const client = u.protocol === 'https:' ? https : http
-
-  // 单次抓取，前端负责重试（避免后端堆积长时间等待）
-  try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 25000)
-    const resp = await new Promise((resolve, reject) => {
-      const opts = {
-        hostname: u.hostname,
-        port: u.port,
-        path: u.pathname + u.search,
-        method: 'GET',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-          'Origin': 'https://h5.48.cn',
-          'Referer': 'https://h5.48.cn/',
-          'Accept': '*/*'
-        },
-        signal: controller.signal,
-        timeout: 25000
-      }
-      client.get(opts, resolve).on('error', reject)
-    })
-    clearTimeout(timeout)
-
-    res.set({
-      'Content-Type': 'video/mp2t',
-      'Cache-Control': 'public, max-age=86400'
-    })
-
-    resp.on('data', chunk => res.write(chunk))
-    resp.on('end', () => res.end())
-    resp.on('error', (err) => {
-      console.warn(`[segment] 上游错误: ${err.message}`)
-      if (!res.headersSent) res.status(502).json({ error: `下载失败: ${err.message}` })
-      else res.end()
-    })
-  } catch (err) {
-    console.error(`[segment] 下载失败: ${err.message}`)
-    if (!res.headersSent) res.status(502).json({ error: err.message })
-  }
-})
 
 // ─── 通用代理 ──────────────────────────────────────────────────────────────
 function createProxy(upstream, extraHeaders = {}) {
@@ -257,7 +206,7 @@ if (fs.existsSync(staticDir)) {
   app.use(express.static(staticDir))
   // SPA fallback
   app.get('*', (req, res) => {
-    if (!req.path.startsWith('/proxy/') && !req.path.startsWith('/api/') && !req.path.startsWith('/apks/')) {
+    if (!req.path.startsWith('/api/') && !req.path.startsWith('/apks/')) {
       res.sendFile(path.join(staticDir, 'index.html'))
     }
   })
@@ -266,7 +215,6 @@ if (fs.existsSync(staticDir)) {
 // ─── 启动 ──────────────────────────────────────────────────────────────────
 app.listen(config.port, () => {
   console.log(`Tools-site server running at http://localhost:${config.port}`)
-  console.log(`  Segment proxy: /proxy/segment?url=<encoded_url>`)
   console.log(`  API proxy: /api/*, /pocketapi/*, /source48/*`)
   console.log(`  APK: /apks/abm48/*, /apks/member_archive/*`)
 })

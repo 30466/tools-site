@@ -15,6 +15,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      '/p48-live': { target: 'http://127.0.0.1:3099', changeOrigin: true },
       '/api': {
         target: 'https://abm48.com',
         changeOrigin: true
@@ -36,10 +37,6 @@ export default defineConfig({
           'Origin': 'https://h5.48.cn',
           'Referer': 'https://h5.48.cn/'
         }
-      },
-      '/proxy': {
-        target: 'http://localhost:3099',
-        changeOrigin: true
       },
       '/source48': {
         target: 'https://source.48.cn',

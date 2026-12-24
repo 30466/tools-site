@@ -1,161 +1,138 @@
 <template>
-  <div class="replay-calendar">
-    <div class="calendar-header">
+  <section class="replay-calendar" :class="{ 'radio-live': live?.liveType === 2 }">
+    <header class="calendar-header">
       <h2>{{ memberName }} · 口袋48录播回放</h2>
-      <div class="header-actions">
-        <el-button size="large" :loading="loadingFull" @click="loadAllReplays" style="height: 40px">
-          {{ loadingFull ? '加载中...' : '加载所有录播记录' }}
-        </el-button>
-        <el-tag v-if="totalCount > 0" type="info" effect="plain" size="large" style="height: 40px; line-height: 38px; font-size: 15px">
-          {{ loadedAll ? '共 ' + totalCount + ' 条录播' : '已加载 ' + totalCount + ' 条' }}
-        </el-tag>
-      </div>
-    </div>
+      <span>{{ loading ? '加载中…' : (loadedAll ? '共 ' : '已加载 ') + totalCount + ' 条' }}</span>
+    </header>
 
-    <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 12px">
-      <template #title>
-        所有时间均为北京时间；录播按北京时间自然日归档
+    <details class="notice">
+      <summary>注意事项</summary>
+      <ul>
+        <li>按北京时间的开播日期归档，跨夜录播也在开播当天。</li>
+        <li>选蓝色日期，再点下方时间条播放。查找更早的录播请先加载全部。</li>
+        <li>直播和电台需使用服务器的 FFmpeg 和带宽。工具箱与谭思慧站共用 5 个转流进程，每场最多 10 人同时观看或收听，每个播放页面占 1 个名额。进程或本场名额已满时，暂时无法新增播放，请稍后重试，敬请谅解。</li>
+        <li>HTTP 478 表示源站无法提供该录播，文件可能已损坏或移除。</li>
+      </ul>
+    </details>
+
+    <el-calendar :model-value="calendarDate">
+      <template #header>
+        <div class="month-nav">
+          <select v-model="selectedYear" aria-label="年份" @change="onYearMonthChange">
+            <option v-for="year in yearList" :key="year" :value="year">{{ year }}年</option>
+          </select>
+          <select v-model="selectedMonth" aria-label="月份" @change="onYearMonthChange">
+            <option v-for="month in monthList" :key="month" :value="month">{{ month }}月</option>
+          </select>
+          <button type="button" aria-label="上个月" title="上个月" @click="prevMonth">‹</button>
+          <button type="button" :disabled="loading || loadingFull" @click="goOldest">最早</button>
+          <button type="button" :disabled="loading || loadingFull" @click="goLatest">最新</button>
+          <button type="button" aria-label="下个月" title="下个月" @click="nextMonth">›</button>
+        </div>
       </template>
-    </el-alert>
-
-    <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 12px">
-      <template #title>
-        点击蓝色色块的日期，即会在日历底部显示当日录播时间条，再点击录播时间条即可播放
+      <template #date-cell="{ data }">
+        <button
+          type="button"
+          class="calendar-cell"
+          :class="{ 'other-month': data.type !== 'current-month' }"
+          :aria-label="data.day + '，' + (data.day === liveDay ? liveLabel + '，' : '') + (replaysByDate[data.day]?.length || 0) + ' 条录播'"
+          :aria-pressed="selectedDate === data.day"
+          @click.stop="selectDate(data.day)"
+        >
+          <span :class="{ 'replay-badge': replaysByDate[data.day], 'live-badge': data.day === liveDay }">{{ Number(data.day.slice(-2)) }}</span>
+        </button>
       </template>
-    </el-alert>
+    </el-calendar>
 
-    <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 12px">
-      <template #title>
-        如果录播始终加载不出来，则是口袋48源文件损坏或被物理删除，非网络或本网站问题（<b>HTTP 478</b>）
-      </template>
-    </el-alert>
-
-    <div class="calendar-wrapper">
-      <el-calendar v-model="calendarDate" ref="calendarRef">
-        <template #header>
-          <div class="calendar-custom-header">
-            <el-select v-model="selectedYear" placeholder="年份" style="width: 120px" @change="onYearMonthChange">
-              <el-option v-for="year in yearList" :key="year" :label="year + '年'" :value="year" />
-            </el-select>
-            <el-select v-model="selectedMonth" placeholder="月份" style="width: 100px; margin-left: 10px" @change="onYearMonthChange">
-              <el-option v-for="month in monthList" :key="month" :label="month + '月'" :value="month" />
-            </el-select>
-            <div class="month-nav">
-              <el-button size="small" @click="prevMonth">◀ 上个月</el-button>
-              <el-button size="small" @click="goOldest">最早</el-button>
-              <el-button size="small" @click="goLatest">最新</el-button>
-              <el-button size="small" @click="nextMonth">下个月 ▶</el-button>
-            </div>
-          </div>
-        </template>
-
-        <template #date-cell="{ data }">
-          <div class="calendar-cell" :class="{ 'other-month': !isCurrentMonth(data.day) }" @click="onDateClick(data.day)">
-            <span v-if="hasReplay(data.day)" class="replay-badge">{{ data.day.split('-').pop() }}</span>
-            <span v-else>{{ data.day.split('-').pop() }}</span>
-          </div>
-        </template>
-      </el-calendar>
+    <div class="calendar-footer">
+      <span class="legend">有录播</span>
+      <button v-if="live" type="button" class="live-label" @click="openLive">
+        ● {{ liveLabel }}
+      </button>
+      <small v-else-if="unavailable">在播状态未知</small>
+      <el-button size="small" text type="primary" :loading="loadingFull" :disabled="loading" @click="loadAll">
+        {{ loadingFull ? '加载中…' : loadedAll ? '刷新录播' : '加载全部录播' }}
+      </el-button>
     </div>
-
-    <div v-if="!loading && totalCount === 0 && loaded" class="empty-state">
-      <el-empty description="该成员暂无录播记录"><div class="empty-text">暂无录播记录</div></el-empty>
+    <div v-if="live && liveDay && selectedDate === liveDay" class="replay-list-section">
+      <button type="button" class="replay-item" @click="openLive">
+        <strong class="live-label">{{ liveLabel }}</strong>
+        <span class="replay-title">{{ formatBeijingTime(live.ctime) }} · {{ live.title || '口袋48' }}</span>
+        <span>{{ live.liveType === 2 ? '收听' : '观看' }}</span>
+        <el-icon><VideoPlay /></el-icon>
+      </button>
     </div>
-
-    <div v-if="replaysForSelectedDate.length > 0" class="replay-list-section">
+    <div v-if="loaded && !totalCount && !live" class="empty-state">该成员暂无录播记录</div>
+    <div v-else-if="selectedDate && loaded && (selectedDate !== liveDay || replaysForSelectedDate.length)" class="replay-list-section">
       <div class="replay-list-title">
-        {{ selectedDate }} 的录播 ({{ replaysForSelectedDate.length }})
+        {{ selectedDate }} · {{ replaysForSelectedDate.length ? replaysForSelectedDate.length + ' 条录播' : '当日暂无录播' }}
       </div>
-      <div
+      <button
         v-for="r in replaysForSelectedDate"
         :key="r.liveId"
+        type="button"
         class="replay-item"
-        :class="{ active: selectedReplay?.liveId === r.liveId }"
-        @click="onReplaySelect(r)"
+        @click="emit('select-replay', r)"
       >
-        <div class="replay-info">
-          <span class="replay-time">{{ formatTime(r.ctime) }}</span>
-          <el-tag
-            :type="r.liveType === 1 ? 'primary' : r.liveType === 2 ? 'warning' : 'info'"
-            size="small"
-            effect="plain"
-          >
-            {{ r.liveType === 1 ? '直播' : r.liveType === 2 ? '电台' : r.liveType === 5 ? '游戏' : 'AI' }}
-          </el-tag>
-          <span class="replay-title">{{ r.title || '(无标题)' }}</span>
-          <span class="replay-duration" v-if="r.duration">{{ r.duration }}</span>
-        </div>
-        <el-icon v-if="selectedReplay?.liveId === r.liveId" color="#67c23a"><CircleCheck /></el-icon>
-      </div>
+        <strong>{{ formatBeijingTime(r.ctime) }}</strong>
+        <el-tag :type="r.liveType === 2 ? 'warning' : 'primary'" size="small">
+          {{ r.liveType === 1 ? '直播' : r.liveType === 2 ? '电台' : r.liveType === 5 ? '游戏' : 'AI' }}
+        </el-tag>
+        <span class="replay-title" :title="r.title">{{ r.title || '无标题' }}</span>
+        <small v-if="r.duration">{{ r.duration }}</small>
+        <el-icon><VideoPlay /></el-icon>
+      </button>
     </div>
-
-    <div v-if="!loading && totalCount > 0 && selectedDate && replaysForSelectedDate.length === 0 && loaded" class="empty-state">
-      <el-empty description="该日期无录播" />
-    </div>
-  </div>
+  </section>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch, defineExpose } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { CircleCheck } from '@element-plus/icons-vue'
+import { VideoPlay } from '@element-plus/icons-vue'
 import { useP48ReplayData } from '@/composables/useP48ReplayData'
-import { formatBeijingDateTime, getBeijingParts } from '@/utils/time'
+import { useCurrentLive } from '@/composables/useCurrentLive'
+import { formatBeijingTime, getBeijingParts, getArchiveDate } from '@/utils/time'
 
 const props = defineProps({
   memberName: { type: String, default: '谭思慧' },
   roomMapCache: { type: Object, default: null }
 })
 
-const emit = defineEmits(['select-replay'])
+const emit = defineEmits(['select-replay', 'select-live'])
+
+function openLive() {
+  if (live.value) emit('select-live', live.value)
+}
 
 const {
-  loading, loadingFull, loaded, loadedAll, totalCount, replaysByDate,
+  loading, loadingFull, loaded, loadedAll, totalCount, replaysByDate, getMemberId,
   setMember, quickLoad, loadAll
 } = useP48ReplayData()
 
-const beijingNow = getBeijingParts()
-const currentYearNum = beijingNow.year
-const currentMonthNum = beijingNow.month
-const calendarDate = ref(new Date(currentYearNum, currentMonthNum - 1, 1, 12))
+const { live, unavailable, refresh } = useCurrentLive(getMemberId)
+const liveDay = computed(() => live.value?.ctime ? getArchiveDate(live.value.ctime) : null)
+const liveLabel = computed(() => live.value?.liveType === 2 ? '电台直播中' : '视频直播中')
+
+const today = getBeijingParts()
+const selectedYear = ref(today.year)
+const selectedMonth = ref(today.month)
 const selectedDate = ref('')
-const selectedReplay = ref(null)
-
-const selectedYear = ref(currentYearNum)
-const selectedMonth = ref(currentMonthNum)
-
-const replaysForSelectedDate = computed(() => {
-  if (!selectedDate.value) return []
-  return replaysByDate.value[selectedDate.value] || []
+const calendarDate = computed(() => new Date(selectedYear.value, selectedMonth.value - 1, 1, 12))
+const replaysForSelectedDate = computed(() => replaysByDate.value[selectedDate.value] || [])
+const dates = computed(() => {
+  const days = Object.keys(replaysByDate.value)
+  if (liveDay.value) days.push(liveDay.value)
+  return days.sort()
 })
-
-const earliestYear = computed(() => {
-  const dates = Object.keys(replaysByDate.value).filter(Boolean)
-  if (dates.length === 0) return currentYearNum
-  return parseInt(dates.sort()[0].split('-')[0])
-})
-const earliestMonth = computed(() => {
-  const dates = Object.keys(replaysByDate.value).filter(d => d.startsWith(String(earliestYear.value)))
-  if (dates.length === 0) return 1
-  return parseInt(dates.sort()[0].split('-')[1])
-})
-
-const latestYear = computed(() => {
-  const dates = Object.keys(replaysByDate.value).filter(Boolean)
-  if (dates.length === 0) return currentYearNum
-  return Math.max(...dates.map(d => parseInt(d.split('-')[0])))
-})
-const latestMonth = computed(() => {
-  const dates = Object.keys(replaysByDate.value)
-    .filter(d => d.startsWith(String(latestYear.value)))
-  if (dates.length === 0) return currentMonthNum
-  return Math.max(...dates.map(d => parseInt(d.split('-')[1])))
-})
+const earliestYear = computed(() => Number(dates.value[0]?.slice(0, 4)) || today.year)
+const earliestMonth = computed(() => Number(dates.value[0]?.slice(5, 7)) || 1)
+const latestYear = computed(() => Number(dates.value.at(-1)?.slice(0, 4)) || today.year)
+const latestMonth = computed(() => Number(dates.value.at(-1)?.slice(5, 7)) || today.month)
 
 const yearList = computed(() => {
   const years = []
-  const endYear = Math.max(currentYearNum, latestYear.value)
-  for (let y = earliestYear.value; y <= endYear; y++) years.push(y)
+  for (let y = earliestYear.value; y <= latestYear.value; y++) years.push(y)
   return years
 })
 const monthList = computed(() => {
@@ -167,27 +144,14 @@ const monthList = computed(() => {
   return months
 })
 
-function isCurrentMonth(dayStr) {
-  const parts = dayStr.split('-')
-  return parseInt(parts[1]) === selectedMonth.value && parseInt(parts[0]) === selectedYear.value
-}
-
-function hasReplay(dayStr) {
-  return !!replaysByDate.value[dayStr]
-}
-
-function onDateClick(dayStr) {
-  selectedDate.value = dayStr
-  selectedReplay.value = null
-}
-
-function formatTime(ctimeMs) {
-  return formatBeijingDateTime(ctimeMs, { seconds: false })
-}
-
-async function onReplaySelect(r) {
-  selectedReplay.value = r
-  emit('select-replay', r)
+function selectDate(day) {
+  if (!day) return
+  // Keep the displayed month when picking an empty overflow cell.
+  if (replaysByDate.value[day] || day === liveDay.value) {
+    selectedYear.value = Number(day.slice(0, 4))
+    selectedMonth.value = Number(day.slice(5, 7))
+  }
+  selectedDate.value = day
 }
 
 function prevMonth() {
@@ -212,46 +176,32 @@ function nextMonth() {
 
 async function goLatest() {
   await loadAll()
-  if (selectedYear.value === latestYear.value && selectedMonth.value === latestMonth.value) {
-    ElMessage.warning('已是最新的录播记录月')
-    return
-  }
-  selectedYear.value = latestYear.value
-  selectedMonth.value = latestMonth.value
-  onYearMonthChange()
+  resetToLatest()
 }
 
 async function goOldest() {
   await loadAll()
-  if (selectedYear.value === earliestYear.value && selectedMonth.value === earliestMonth.value) {
-    ElMessage.warning('已是最久远的录播记录月')
-    return
-  }
-  selectedYear.value = earliestYear.value
-  selectedMonth.value = earliestMonth.value
-  onYearMonthChange()
+  selectDate(dates.value[0])
 }
+
+function resetToLatest() {
+  selectDate(dates.value.at(-1))
+}
+
+defineExpose({ resetToLatest })
 
 function onYearMonthChange() {
-  if (monthList.value.length > 0 && !monthList.value.includes(selectedMonth.value)) {
+  if (!monthList.value.includes(selectedMonth.value)) {
     selectedMonth.value = monthList.value[0]
   }
-  calendarDate.value = new Date(selectedYear.value, selectedMonth.value - 1, 1, 12)
-}
-
-watch(calendarDate, (d) => {
-  selectedYear.value = d.getFullYear()
-  selectedMonth.value = d.getMonth() + 1
-})
-
-function loadAllReplays() {
-  loadAll()
+  selectedDate.value = ''
 }
 
 onMounted(async () => {
   if (props.memberName && props.roomMapCache) {
     setMember(props.memberName, props.roomMapCache)
     await quickLoad()
+    refresh()
     resetToLatest()
   }
 })
@@ -259,247 +209,117 @@ onMounted(async () => {
 watch(() => props.memberName, async (name) => {
   if (name && props.roomMapCache) {
     selectedDate.value = ''
-    selectedReplay.value = null
     setMember(name, props.roomMapCache)
     await quickLoad()
+    refresh()
     resetToLatest()
   }
 })
-
-function resetToLatest() {
-  selectedYear.value = latestYear.value
-  selectedMonth.value = latestMonth.value
-  onYearMonthChange()
-}
-
-defineExpose({ resetToLatest })
 </script>
 
 <style scoped>
 .replay-calendar {
-  max-width: 700px;
-  margin: 0 auto;
-  padding-bottom: 40px;
-}
-.calendar-header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-.calendar-header h2 {
-  margin: 0;
-  font-size: 20px;
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0,0,0,0.6);
-}
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-}
-.calendar-custom-header {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #ebeef5;
-}
-.month-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-.calendar-wrapper {
-  display: flex;
-  justify-content: center;
-}
-.calendar-cell {
-  position: relative;
-  padding: 4px;
-  cursor: pointer;
-  text-align: center;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  font-size: 14px;
-  color: #000;
-}
-.replay-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: #409eff;
-  color: #fff;
-  font-weight: 600;
+  --ink: #243757;
+  --blue: #306bd1;
+  width: min(420px, calc(100% - 24px));
+  margin: 32px auto;
+  color: var(--ink);
+  background: #fffefa;
+  border-radius: 14px;
+  box-shadow: 0 4px 0 #e4e8ee, 0 8px 0 #cdd5df, 0 14px 30px #12234338;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
-.calendar-cell:hover {
-  background: #ecf5ff;
-  border-radius: 6px;
-}
-.replay-badge:hover {
-  background: #337ecc;
-}
-.calendar-cell.other-month {
-  color: #999;
-}
-.calendar-cell.other-month .replay-badge {
-  color: #999;
-}
-.empty-state {
-  margin-top: 16px;
-  color: #fff;
-}
-.replay-list-section {
-  margin-top: 20px;
-}
-.replay-list-title {
-  font-weight: bold;
-  margin-bottom: 10px;
-  font-size: 15px;
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(0,0,0,0.5);
-}
-.replay-item {
+.calendar-header, .calendar-footer, .month-nav, .replay-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
-  border: 1px solid #dcdfe6;
-  border-radius: 8px;
-  margin-bottom: 6px;
-  cursor: pointer;
-  transition: all 0.2s;
-  background: rgba(255, 255, 255, 0.9);
+  gap: 6px;
 }
-.replay-item:hover {
-  border-color: #409eff;
-  background: #f0f7ff;
-}
-.replay-item.active {
-  border-color: #67c23a;
-  background: #f0f9eb;
-}
-.replay-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.calendar-header {
+  position: relative;
+  border-radius: 14px 14px 0 0;
+  background: #284979;
+  color: white;
+  padding: 19px 16px 10px;
   flex-wrap: wrap;
 }
-.replay-time {
-  font-weight: bold;
-  font-family: monospace;
-  font-size: 14px;
-  color: #303133;
+.calendar-header::before, .calendar-header::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 16%;
+  width: 7px;
+  height: 20px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #9ca9ba, white 40%, #8191ab);
+  box-shadow: 0 2px 2px #132b50, 12px 0 #ced7e5, 12px 2px 2px #132b50;
 }
-.replay-title {
-  color: #303133;
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.calendar-header::after { left: auto; right: 16%; transform: scaleX(-1); }
+h2 { margin: 0; font-size: 15px; }
+.calendar-header span { color: #d9e7ff; font-size: 12px; }
+.notice { background: #fff4d8; color: #80550d; font-size: 12px; }
+.notice summary { cursor: pointer; padding: 7px 16px; font-weight: 600; }
+.notice ul { margin: 0; padding: 0 18px 10px 30px; line-height: 1.7; }
+:deep(.el-calendar) { background: transparent; --el-calendar-cell-width: 34px; }
+:deep(.el-calendar__header) { padding: 9px 12px 5px; border: 0; }
+:deep(.el-calendar__body) { padding: 0 10px; }
+:deep(.el-calendar-table thead th) { font-size: 12px; color: #677691; padding: 4px 0; }
+:deep(.el-calendar-table td) { border: none !important; background: transparent; }
+:deep(.el-calendar-table .el-calendar-day) { height: 34px; padding: 0; background: none; }
+.month-nav { width: 100%; }
+button, select {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
 }
-.replay-duration {
-  color: #606266;
-  font-size: 12px;
+.month-nav select, .month-nav button { height: 30px; border-radius: 6px; }
+.month-nav select { font-weight: 650; font-size: 14px; }
+.month-nav button { min-width: 30px; background: #edf3fc; color: #365b91; padding: 0 6px; }
+.month-nav button[aria-label] { font-size: 22px; line-height: 1; }
+.month-nav button:first-of-type { margin-left: auto; }
+.month-nav button:disabled { opacity: .5; cursor: wait; }
+.calendar-cell { width: 100%; height: 100%; color: var(--ink); }
+.calendar-cell.other-month { color: #a3adbb; }
+.calendar-cell.other-month .replay-badge { background: #6580ad; }
+.calendar-cell span {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
 }
-
-@media (max-width: 768px) {
-  .replay-calendar {
-    max-width: 100%;
-    padding: 0 4px 40px;
-  }
-
-  .calendar-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .calendar-header h2 {
-    font-size: 16px;
-  }
-
-  .header-actions {
-    margin-left: 0;
-    width: 100%;
-  }
-
-  .header-actions .el-button {
-    font-size: 13px;
-  }
-
-  .calendar-custom-header {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .calendar-custom-header .el-select {
-    flex: 1 1 45%;
-    min-width: 90px;
-    margin-left: 0 !important;
-  }
-
-  .month-nav {
-    flex-basis: 100%;
-    margin-left: 0;
-    display: flex;
-    justify-content: center;
-    gap: 4px;
-  }
-
-  .month-nav .el-button {
-    flex: 1;
-    font-size: 12px;
-    padding: 5px 6px;
-    white-space: nowrap;
-  }
-
-  .calendar-cell {
-    font-size: 12px;
-    padding: 2px;
-  }
-
-  .replay-badge {
-    width: 22px;
-    height: 22px;
-    border-radius: 4px;
-    font-size: 11px;
-  }
-
-  .replay-list-section {
-    margin-top: 12px;
-  }
-
-  .replay-list-title {
-    font-size: 13px;
-  }
-
-  .replay-item {
-    padding: 8px 10px;
-  }
-
-  .replay-info {
-    gap: 6px;
-  }
-
-  .replay-time {
-    font-size: 12px;
-  }
-
-  .replay-title {
-    max-width: 120px;
-    font-size: 13px;
-  }
+.calendar-cell .replay-badge { background: var(--blue); color: white; font-weight: 600; }
+.calendar-cell[aria-pressed="true"] span { outline: 2px solid var(--ink); outline-offset: 1px; }
+.calendar-cell:hover span, .month-nav button:hover { box-shadow: inset 0 0 0 2px #85b6ff; }
+.calendar-footer { padding: 5px 14px 8px; }
+.legend, .replay-list-title, .empty-state { font-size: 12px; color: #546682; }
+.legend::before {
+  display: inline-block;
+  content: '';
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 3px;
+  background: var(--blue);
 }
+.replay-list-section, .empty-state { border-top: 1px dashed #c6cfdd; padding: 10px 14px; }
+.replay-list-title { margin-bottom: 4px; }
+.replay-item { width: 100%; min-height: 36px; border-radius: 6px; padding: 4px; }
+.replay-item:hover { background: #edf3fc; }
+.replay-title { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.replay-item .el-icon { color: var(--blue); font-size: 18px; }
+@media (max-width: 380px) {
+  .month-nav { gap: 2px; }
+  .month-nav button { padding: 0 4px; }
+  .calendar-header { padding-inline: 10px; }
+  h2 { font-size: 14px; }
+}
+.replay-calendar { --live-color: #b33751; }
+.replay-calendar.radio-live { --live-color: #187567; }
+.live-label { color: var(--live-color); font-weight: 600; font-size: 12px; }
+.replay-calendar .calendar-cell span.live-badge { background: var(--live-color); color: white; font-weight: 600; }
 </style>

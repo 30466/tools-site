@@ -7,7 +7,7 @@ function deviceId() {
   return crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 18)
 }
 
-function pocketHeaders() {
+export function pocketHeaders() {
   return {
     'Content-Type': 'application/json;charset=utf-8',
     'User-Agent': 'PocketFans201807/6.0.16 (iPhone; iOS 13.5.1; Scale/2.00)',
@@ -43,13 +43,44 @@ export async function getRoomMap() {
   return res.json()
 }
 
+async function readLiveResponse(res) {
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const data = await res.json()
+  if (Number(data?.status) === 478) throw new Error('HTTP 478')
+  return data
+}
+
+// Live searches may ignore userId. Match the member locally on every page.
+export async function getCurrentLive(userId, signal) {
+  const seen = new Set()
+  let next = '0'
+  while (seen.size < 10 && !seen.has(next)) {
+    seen.add(next)
+    const response = await fetch('/pocketapi/getLiveList', {
+      method: 'POST',
+      headers: pocketHeaders(),
+      body: JSON.stringify({ debug: true, record: false, groupId: 0, next }),
+      signal
+    })
+    const data = await readLiveResponse(response)
+    const rows = data?.content?.liveList
+    if (data?.success === false || !Array.isArray(rows)) throw new Error('无法获取在播列表')
+    const match = rows.find(row => row.status === 2 && [1, 2].includes(row.liveType) &&
+      row.liveId && row.userInfo?.userId != null && String(row.userInfo.userId) === String(userId))
+    if (match) return match
+    next = String(data.content.next || '0')
+    if (!rows.length || next === '0' || next === '-1') return null
+  }
+  throw new Error('在播列表分页不完整')
+}
+
 export async function getLiveList(userId, next = '0') {
   const res = await fetch(`${POCKET48_API}/getLiveList`, {
     method: 'POST',
     headers: pocketHeaders(),
     body: JSON.stringify({ userId, next, debug: true, record: true })
   })
-  return res.json()
+  return readLiveResponse(res)
 }
 
 export async function getLiveOne(liveId) {
@@ -58,7 +89,7 @@ export async function getLiveOne(liveId) {
     headers: pocketHeaders(),
     body: JSON.stringify({ liveId: String(liveId) })
   })
-  return res.json()
+  return readLiveResponse(res)
 }
 
 export async function fetchM3U8(url) {
@@ -109,11 +140,6 @@ export function proxyCDN(url) {
   // 通过 /cdn 代理抓取 M3U8（Vite dev server 代理，够用）
   const idx = url.indexOf('/', url.indexOf('//') + 2)
   return '/cdn' + url.substring(idx)
-}
-
-export function proxySegment(url) {
-  // 通过后端代理抓取 TS 分片（Node 端不校验 Content-Length，截断也能返回）
-  return `/proxy/segment?url=${encodeURIComponent(url)}`
 }
 
 export function proxyAvatar(url) {

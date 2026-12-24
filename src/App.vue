@@ -85,7 +85,7 @@ const route = useRoute()
 const router = useRouter()
 
 const isReplayRoute = computed(() => route.path === '/pocket48-replay')
-const isPlayerMode = computed(() => route.path === '/pocket48-replay' && !!route.query.live)
+const isPlayerMode = computed(() => route.path === '/pocket48-replay' && !!(route.query.live || route.query.watching))
 
 const scrollToSection = (id) => {
   if (route.path !== '/') {

@@ -321,7 +321,6 @@ async function startClip() {
           ? [{ url, label: '直连' }]
           : [
               { url: p48.proxyCDN(url), label: 'CDN' },
-              { url: p48.proxySegment(url), label: '后端' },
               { url, label: '直连' }
             ]
         const t0 = performance.now()
@@ -391,7 +390,7 @@ async function startClip() {
         addLog(`  需下载 ${neededSegs.length} 个分片`)
 
         const buffers = new Array(neededSegs.length)
-        const pathWins = { CDN: 0, '后端': 0, '直连': 0 }
+        const pathWins = { CDN: 0, '直连': 0 }
         let nextIdx = 0
 
         const worker = async () => {
@@ -410,7 +409,7 @@ async function startClip() {
         for (let w = 0; w < workerCount; w++) workers.push(worker())
         await Promise.all(workers)
 
-        addLog(`  📡 CDN:${pathWins.CDN} 后端:${pathWins['后端']} 直连:${pathWins['直连']}`)
+        addLog(`  📡 CDN:${pathWins.CDN} 直连:${pathWins['直连']}`)
 
         const totalLen = buffers.reduce((a, b) => a + b.byteLength, 0)
         if (totalLen > 1.4 * 1024 * 1024 * 1024) {

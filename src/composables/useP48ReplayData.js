@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as p48 from '@/api/pocket48'
+import { reportReplayError } from '@/utils/replayError'
 import { getArchiveDate } from '@/utils/time'
 
 const loading = ref(false)
@@ -72,7 +73,7 @@ async function quickLoad() {
 
     loaded.value = true
   } catch (err) {
-    ElMessage.error('加载录播列表失败: ' + err.message)
+    reportReplayError(err, '加载录播列表失败')
   } finally {
     loading.value = false
   }
@@ -116,7 +117,7 @@ async function loadAll() {
       ElMessage.success(`加载完成，共 ${totalCount.value} 条录播记录`)
     }
   } catch (err) {
-    ElMessage.error('加载录播列表失败: ' + err.message)
+    reportReplayError(err, '加载录播列表失败')
   } finally {
     loadingFull.value = false
   }
@@ -130,6 +131,7 @@ export function useP48ReplayData() {
     loadedAll,
     totalCount,
     replaysByDate,
+    getMemberId: () => pocketIdCache,
     setMember,
     quickLoad,
     loadAll,
