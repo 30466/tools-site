@@ -335,7 +335,7 @@
     <div class="contact-section" id="section-contact">
       <h3 class="contact-subtitle">如果你想与我交流，可以通过以下方式联系我</h3>
       <div class="contact-buttons">
-        <a href="mailto:chenbojun04@gmail.com" class="contact-btn">✉️ 发送邮件</a>
+        <a href="mailto:me@abm48.com" class="contact-btn">✉️ 发送邮件</a>
         <button class="contact-btn" type="button" @click="showQrCode('wechat')"><i class="fab fa-weixin"></i> 添加微信</button>
         <button class="contact-btn" type="button" @click="showQrCode('qq')"><i class="fab fa-qq"></i> 添加QQ</button>
         <a href="https://me.abm48.com/" target="_blank" rel="noopener noreferrer" class="contact-btn">🏠 我的个人主页</a>

@@ -139,3 +139,13 @@ location ^~ /p48-live/ {
 建议保留原上传接口，谭思慧站与工具箱只把各自域名的 /p48-live/ 转到同一个工具箱实例，不对外转发整个后端。同场共用一个进程依赖请求到达同一实例。PHP-FPM 的 ondemand 可回收空闲子进程，无法替代直播会话的跨请求管理。先按实际 Linux 负载测量服务内存和出口带宽，再决定是否重写。开发机 3099 监听进程单次 RSS 为 72992 KiB，未做生产容量验证。
 
 本地验证两个 Vite 代理对无效场次启动请求均返回 400。谭思慧站用模拟视频和电台场次、静音 HLS 验证进入播放器、无侧栏、仅视频显示旋转键、返回日历。尚未验证谭思慧真实开播时两域名并发观看，未部署线上。
+
+### 牙牙消息的桌面端与网页端对照
+
+[作者 yk1z 的 B 站主页](https://space.bilibili.com/508441523)由[项目署名](https://github.com/yk1z/yaya_msg/blob/2ee79a8/index.html)确认。以下为源码和公开网页脚本静态核对，未调用第三方转流服务、登录或实测其并发容量。
+
+- [桌面端播放器](https://github.com/yk1z/yaya_msg/blob/2ee79a8/src/renderer/player-core-feature.js#L1510)调用 start-live-proxy，[媒体服务](https://github.com/yk1z/yaya_msg/blob/2ee79a8/src/main/services/media-service.js#L1906)有原生 FFmpeg 推送本地 RTMP 并提供 FLV 的实现。
+- [网页版入口](https://gnz.hk/profile/105710014)加载的 [browser-shim.js](https://gnz.hk/src/web/browser-shim.js?v=313ac63d3c79) 中，startLiveProxyForWeb 对非 RTMP 地址直接返回，对 RTMP 向同源 /api/live-relay 提交 liveId。支持 HLS 时等待 hlsUrl 清单就绪，否则使用 playbackUrl。可确认依赖服务端，无法仅凭客户端确认服务端转流软件、资源限制或 CDN 策略。公演 B 站源与成员直播分开。
+- 同一网页脚本的实时弹幕逻辑在缺少登录凭据时停止；登录后通过 /api/danmaku/session 建立会话，使用 EventSource 订阅。没有发现网页游客弹幕的成功路径。可以参考清单就绪检查和断流重试，不依赖对方的服务。
+
+补查仓库 2ee79a8 的 [忽略规则](https://github.com/yk1z/yaya_msg/blob/2ee79a8/.gitignore#L97-L102) 和已跟踪文件，当前公开分支未包含 /src/web/、/server/、/deploy/。构建脚本引用网页目录不等于公开了转流服务。无登录态浏览器访问上述网页版入口时显示验证码或 Token 登录，无法从界面进入正在直播。未取得实际 HLS 清单与分片分发域名，不能断言全部流量由作者源站承担。判断带宽归属需区分转流请求、清单和分片最终响应，域名本身也不能证明计费关系。
