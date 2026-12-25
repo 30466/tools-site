@@ -4,7 +4,7 @@
 
 ## 功能页面
 
-- `/` 首页 — 分类卡片展示（推荐网站 / APP 下载 / 剪辑工具 / Skills / 应援站 / 联系我），导航栏首页下拉可直达各板块
+- `/` 首页 — 分类卡片展示（推荐网站 / APP 下载 / 剪辑工具 / Skills / 应援站 / 数据采集 / 联系我），导航栏首页下拉可直达各板块
 - `/download` abm48 APP 下载中心（含管理员上传）
 - `/member-archive` 成员档案 APP 下载（含管理员上传）
 - `/pocket48-replay` 口袋48录播回放在线播放、查询、批量剪切、弹幕互动（独立子页）
@@ -26,6 +26,13 @@
 - [CGT48 谭思慧](https://tsh.abm48.com)
 - [BEJ48 吴睿莎](https://wrs.abm48.com)
 - [CGT48 徐郑子滢](https://xzzy.abm48.com)
+
+**数据采集：**
+
+- [bili-core](https://github.com/30466/bili-core) - 抓取 Bilibili UP 主视频列表，导出元数据，下载音视频
+- [weibo-core](https://github.com/30466/weibo-core) - 采集微博账号帖子，导出 JSON、CSV，批量下载图文与音视频
+- [douyin-downloader](https://github.com/30466/douyin-downloader) - 抓取并导出抖音账号主页作品数据，批量下载作品
+- [rednote-core](https://github.com/30466/rednote-core) - 抓取小红书账号主页笔记数据，批量下载图片与视频
 
 ## Skills
 

@@ -329,6 +329,16 @@
           </div>
         </div>
       </el-card>
+
+      <el-card class="tool-card" shadow="hover" @click="openExternal('https://github.com/30466/rednote-core')">
+        <div class="card-content">
+          <div class="icon-box rednote-icon"><XiaohongshuIcon /></div>
+          <div class="info">
+            <h3>rednote-core</h3>
+            <p>抓取小红书账号主页笔记数据，批量下载图片与视频。</p>
+          </div>
+        </div>
+      </el-card>
     </div>
 
     <!-- 联系我 -->
@@ -364,6 +374,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import XiaohongshuIcon from '../components/XiaohongshuIcon.vue'
 import wechatImg from '../assets/wechat.png'
 import qqImg from '../assets/qq.png'
 
@@ -489,6 +500,10 @@ const copyCmd = (cmd) => {
 
 .douyin-icon {
   color: #161823;
+}
+
+.rednote-icon {
+  color: #ff2442;
 }
 
 /* 联系我 */
